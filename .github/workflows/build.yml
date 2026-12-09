@@ -1,0 +1,39 @@
+name: Build FUnlocker
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v1.1
+      - name: Build desktop application
+        run: msbuild FUnlocker.csproj /p:Configuration=Release /p:Platform=AnyCPU /restore
+        shell: cmd
+      - name: Prepare output folders
+        shell: pwsh
+        run: New-Item -ItemType Directory -Force -Path dist/WinRE, obj/WinRE | Out-Null
+      - name: Build native WinRE application (no .NET dependency)
+        run: msbuild WinRE\FUnlockerWinRE.vcxproj /p:Configuration=Release /p:Platform=x64 /p:OutDir=%GITHUB_WORKSPACE%\dist\WinRE\ /p:IntDir=%GITHUB_WORKSPACE%\obj\WinRE\
+        shell: cmd
+      - name: Assemble release package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item bin/Release/net48/FUnlocker.exe dist/FUnlocker-Windows.exe -Force
+          Copy-Item WinRE/README.txt dist/WinRE-README.txt -Force
+          Copy-Item WinRE/WinRE-Repair.cmd dist/WinRE-Repair.cmd -Force
+          Copy-Item WinRE/FUnlockerWinRE.cpp dist/FUnlockerWinRE.cpp -Force
+          Copy-Item WinRE/FUnlockerWinRE.vcxproj dist/FUnlockerWinRE.vcxproj -Force
+      - name: Create ZIP package
+        shell: pwsh
+        run: Compress-Archive -Path dist/* -DestinationPath FUnlocker-complete.zip -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FUnlocker-complete
+          path: |
+            dist/
+            FUnlocker-complete.zip
